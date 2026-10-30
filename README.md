@@ -28,29 +28,55 @@ src/
   kepler.py, kepler.html  mapa kepler.gl do app
 app.py          app Streamlit
 tests/          testes offline (unittest)
+*.ipynb         notebooks de exploração herdados do house_mkt
+Makefile        atalhos: venv, test, pipeline, app
+pyproject.toml  dependências (Poetry); poetry.lock trava as versões exatas
+poetry.toml     ambiente virtual em .venv, dentro do projeto
 ```
 
-`data/` não é versionado; as planilhas da Prefeitura ficam em `data/raw/` e o
-restante é gerado pelo pipeline.
+## Dados
+
+`data/` não é versionado no git. Num clone novo, coloque as planilhas
+`ITBI_TRANSACOES*.xlsx` da Prefeitura em `data/raw/`; o restante (`interim/`,
+`processed/` e os caches do IPP em `aux/`) é gerado pelo pipeline. O
+versionamento das bases ficará a cargo do DVC, a ser configurado.
 
 ## Como executar
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-pip install -r requirements.txt
-```
+Pré-requisitos: Python 3.12 a 3.14 e [Poetry](https://python-poetry.org/) 2.x
+(instale uma vez com `pipx install poetry` ou `uv tool install poetry`).
 
 ```bash
-python -m src.pipeline
+make venv
 ```
 
-```bash
-streamlit run app.py
-```
+O `make venv` (ou `poetry sync`) cria `.venv/` e instala exatamente as versões
+do `poetry.lock`, removendo pacotes que não estejam nele, então qualquer clone
+tem o mesmo ambiente. Também instala:
+
+- o grupo `dev` (exploração): `ipykernel` para os notebooks e `watchdog` para o
+  Streamlit recarregar ao editar `src/`;
+- o próprio projeto em modo editável, de modo que `from src import config`
+  funciona em qualquer pasta e as mudanças em `src/` valem sem reinstalar.
+
+| Comando | Faz |
+|---|---|
+| `make test` | testes offline (`python -m unittest discover -s tests -t .`) |
+| `make pipeline` | ETL completo (`python -m src.pipeline`) |
+| `make app` | app Streamlit + kepler.gl (`streamlit run app.py`) |
+
+Qualquer outro comando roda no ambiente com `poetry run …` (por exemplo,
+`poetry run python -m src.pipeline --etapa enriquecer`), ou ative-o com
+`source .venv/bin/activate`. Nos notebooks, escolha o kernel do `.venv`: o
+VS Code o encontra sozinho.
+
+Para mudar dependências, use o Poetry e versione `pyproject.toml` e
+`poetry.lock` juntos:
 
 ```bash
-python -m unittest discover -s tests -t .
+poetry add <pacote>              # pipeline/app
+poetry add --group dev <pacote>  # só exploração
+poetry update <pacote>           # atualiza dentro das faixas do pyproject.toml
 ```
 
 A primeira execução do pipeline baixa os caches do IPP (~3 min, uma vez). As

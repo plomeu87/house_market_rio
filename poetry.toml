@@ -1,0 +1,3 @@
+# Ambiente virtual dentro do projeto (.venv), onde editores e o Makefile o encontram.
+[virtualenvs]
+in-project = true

@@ -1,0 +1,27 @@
+[project]
+name = "house-market-rio"
+version = "0.1.0"
+description = "ETL e conferência visual das transações de ITBI do Rio de Janeiro"
+readme = "README.md"
+requires-python = ">=3.12,<3.15"
+dependencies = [
+    "pandas>=2.3,<3",
+    "numpy>=2.0,<3",
+    "pyarrow>=15",
+    "openpyxl>=3.1,<4",
+    "streamlit>=1.66,<2",  # st.iframe e width="stretch"
+]
+
+# O próprio projeto é instalado em modo editável: `from src import ...` funciona
+# em qualquer pasta (notebooks, scripts) sem reinstalar a cada mudança.
+[tool.poetry]
+packages = [{ include = "src" }]
+
+# Exploração e desenvolvimento; fora do pipeline e do app.
+[tool.poetry.group.dev.dependencies]
+ipykernel = ">=6.29"   # kernel Jupyter para os notebooks
+watchdog = ">=6.0"     # recarga automática do Streamlit ao editar src/
+
+[build-system]
+requires = ["poetry-core>=2.0,<3"]
+build-backend = "poetry.core.masonry.api"

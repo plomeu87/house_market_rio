@@ -6,10 +6,14 @@ de conferência visual. Priorizar reprodutibilidade, código enxuto e legível e
 verificações simples antes de concluir mudanças.
 
 ## Comandos
-- Ambiente: `python3 -m venv .venv && source .venv/bin/activate && pip install -r requirements.txt`
-- Pipeline: `python -m src.pipeline` (ou `--etapa enriquecer` para pular a leitura das planilhas)
-- Testes: `python -m unittest discover -s tests -t .`
-- App: `streamlit run app.py`
+- Ambiente: `make venv` (= `poetry sync`: `.venv` idêntico ao `poetry.lock`, com o
+  grupo dev e `src` editável)
+- Testes: `make test`
+- Pipeline: `make pipeline` (ou `poetry run python -m src.pipeline --etapa enriquecer`
+  para pular a leitura das planilhas)
+- App: `make app`
+- Dependências: `poetry add <pacote>` (pipeline/app) ou `poetry add --group dev
+  <pacote>` (exploração); versionar `pyproject.toml` e `poetry.lock` juntos.
 
 ## Regras
 ### Sempre
@@ -25,7 +29,9 @@ verificações simples antes de concluir mudanças.
 - Adicionar dependências.
 
 ### Nunca
-- Commitar dados, segredos ou chaves.
+- Commitar dados (`data/` é ignorado; o versionamento das bases será com DVC),
+  segredos ou chaves.
+- Instalar pacotes com `pip` no `.venv`: o próximo `poetry sync` os remove.
 
 ## Convenções
 - Python 3.10+, `pathlib`, pandas vetorizado (aplicar funções por valor distinto, não por linha).
