@@ -1,0 +1,55 @@
+<!doctype html><html lang="pt-BR"><head><meta charset="utf-8">
+<title>Atlas ITBI · kepler.gl</title>
+<link rel="stylesheet" href="https://unpkg.com/maplibre-gl@3.6.2/dist/maplibre-gl.css">
+<style>html,body,#app{width:100%;height:100%;margin:0;overflow:hidden;font:14px system-ui}#status{position:absolute;z-index:1000;inset:0;padding:28px;background:#f1f5f9;color:#17212f}#status.error{border:1px solid #e6ad44}h2{font-size:20px}#basemaps{position:absolute;z-index:900;top:12px;left:12px;background:#fff;color:#17212f;padding:8px 12px;border-radius:6px;box-shadow:0 1px 6px #0004}#basemaps select{margin-left:8px;padding:6px;border:1px solid #bbc2ca;border-radius:4px}</style>
+</head><body><div id="app"></div><label id="basemaps">Mapa base<select id="basemap" aria-label="Mapa base"><option value="muted_light">Muted Light</option><option value="muted_dark">Muted Dark</option><option value="osm">OpenStreetMap</option></select></label><div id="status" role="status">Carregando kepler.gl…</div>
+<script>
+const payload = __PAYLOAD__;
+const status=document.getElementById('status');
+function fail(message){status.className='error';status.style.display='block';status.replaceChildren();const title=document.createElement('h2');title.textContent='Não foi possível iniciar o mapa kepler.gl';const text=document.createElement('p');text.textContent=message;status.append(title,text);}
+window.addEventListener('error',event=>{console.error('Atlas kepler.gl',event.error);fail('O mapa encontrou um erro ao iniciar. Recarregue a página ou confira o console do navegador. '+event.message)});
+window.addEventListener('unhandledrejection',event=>{console.error('Atlas kepler.gl',event.reason);fail('Falha ao carregar o mapa: '+String(event.reason))});
+function load(src){return new Promise((resolve,reject)=>{const script=document.createElement('script');script.src=src;script.crossOrigin='anonymous';script.onload=resolve;script.onerror=()=>reject(new Error('Biblioteca indisponível no CDN: '+src));document.head.appendChild(script)})}
+async function start(){
+// Falha gráfica explícita em vez de um indicador de carregamento permanente.
+const probe=document.createElement('canvas');const gl=probe.getContext('webgl2');
+if(!gl){fail('Este navegador está bloqueando WebGL 2, exigido pelo kepler.gl. Abra o app no Chrome, Edge ou Firefox com aceleração gráfica habilitada.');return}
+const lose=gl.getExtension('WEBGL_lose_context');if(lose)lose.loseContext();
+for(const url of [
+'https://unpkg.com/react@18.3.1/umd/react.production.min.js',
+'https://unpkg.com/react-dom@18.3.1/umd/react-dom.production.min.js',
+'https://unpkg.com/redux@4.2.1/dist/redux.min.js',
+'https://unpkg.com/react-redux@8.1.2/dist/react-redux.min.js',
+'https://unpkg.com/styled-components@6.1.8/dist/styled-components.min.js',
+'https://unpkg.com/kepler.gl@3.1.10/umd/keplergl.min.js'
+])await load(url);
+// Zoom que enquadra os limites [lon0, lat0, lon1, lat1] no tamanho real do iframe
+// (512 px por 360° no zoom 0, convenção do deck.gl; 1,09 corrige a latitude do Rio na projeção de Mercator).
+const [lon0,lat0,lon1,lat1]=payload.limites;
+const zoom=Math.log2(Math.min(window.innerWidth*360/512/Math.max(lon1-lon0,1e-4),window.innerHeight*360/512/Math.max((lat1-lat0)*1.09,1e-4)))-0.3;
+const mapState={...payload.config.config.mapState,zoom:Math.max(8,Math.min(16,zoom))};
+payload.config.config.mapState=mapState;
+// A vista inicial entra no estado do reducer: a montagem do componente descarta a do config.
+const reducer=KeplerGl.keplerGlReducer.initialState({uiState:{activeSidePanel:null,currentModal:null},mapState});
+const store=Redux.createStore(Redux.combineReducers({keplerGl:reducer}),{},Redux.applyMiddleware(...KeplerGl.enhanceReduxMiddleware([])));
+const osm={id:'osm',label:'OpenStreetMap',icon:'',style:{version:8,sources:{osm:{type:'raster',tiles:['https://tile.openstreetmap.org/{z}/{x}/{y}.png'],tileSize:256,attribution:'© OpenStreetMap contributors'}},layers:[{id:'osm',type:'raster',source:'osm'}]}};
+// Fundos vetoriais de baixo contraste (OpenFreeMap), sem chave de API.
+const styles=[osm];
+for(const [id,label,path] of [['muted_light','Muted Light','positron'],['muted_dark','Muted Dark','dark']]){
+try{const response=await fetch('https://tiles.openfreemap.org/styles/'+path);if(!response.ok)throw new Error(response.status);styles.push({id,label,icon:'',style:await response.json()})}
+catch(error){console.warn('Fundo indisponível: '+label,error);document.querySelector('#basemap option[value="'+id+'"]').disabled=true}
+}
+const selector=document.getElementById('basemap');
+let selected='muted_light';try{selected=localStorage.getItem('itbi-kepler-basemap')||selected}catch(error){}
+if(!styles.some(style=>style.id===selected))selected='osm';
+selector.value=selected;payload.config.config.mapStyle.styleType=selected;
+selector.onchange=()=>{store.dispatch(KeplerGl.mapStyleChange(selector.value));try{localStorage.setItem('itbi-kepler-basemap',selector.value)}catch(error){}};
+class Boundary extends React.Component{constructor(props){super(props);this.state={failed:false}}static getDerivedStateFromError(){return {failed:true}}componentDidCatch(error){fail('O renderizador gráfico encontrou um erro: '+error.message)}render(){return this.state.failed?null:this.props.children}}
+function Map(){const [size,setSize]=React.useState({width:window.innerWidth,height:window.innerHeight});React.useEffect(()=>{const resize=()=>setSize({width:window.innerWidth,height:window.innerHeight});window.addEventListener('resize',resize);return()=>window.removeEventListener('resize',resize)},[]);return React.createElement(KeplerGl.KeplerGl,{id:'itbi',...size,mapStyles:styles,mapStylesReplaceDefault:true,mapboxApiAccessToken:'',appName:'Atlas ITBI',locale:'en'})}
+const root=ReactDOM.createRoot(document.getElementById('app'));
+ReactDOM.flushSync(()=>root.render(React.createElement(Boundary,null,React.createElement(ReactRedux.Provider,{store},React.createElement(Map)))));
+store.dispatch(KeplerGl.addDataToMap({datasets:payload.datasets,config:payload.config,options:{centerMap:false,readOnly:true,keepExistingConfig:false}}));
+if(!status.classList.contains('error'))status.style.display='none';
+}
+start().catch(error=>{console.error(error);fail(error.message)});
+</script></body></html>
